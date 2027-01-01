@@ -109,3 +109,66 @@ def decode(stream) -> object:
     if not line:
         return []
     return line.split()
+
+
+def try_parse_command(buffer: bytes) -> tuple[list[bytes] | None, int]:
+    """Parse one command from the front of ``buffer`` without blocking.
+
+    Returns ``(command, bytes_consumed)``, or ``(None, 0)`` when the buffer
+    does not yet hold a complete command. This is what the single-threaded
+    event loop uses: partial TCP reads simply wait for more bytes.
+    Raises RespError on malformed input.
+    """
+    if not buffer:
+        return None, 0
+    if buffer[:1] != b"*":
+        # Inline command, terminated by a newline.
+        end = buffer.find(b"\n")
+        if end == -1:
+            return None, 0
+        line = buffer[:end].strip()
+        return (line.split() if line else []), end + 1
+
+    pos = 0
+
+    def read_line() -> bytes | None:
+        nonlocal pos
+        end = buffer.find(b"\r\n", pos)
+        if end == -1:
+            return None
+        line = buffer[pos:end]
+        pos = end + 2
+        return line
+
+    header = read_line()
+    if header is None:
+        return None, 0
+    try:
+        count = int(header[1:])
+    except ValueError:
+        raise RespError("invalid multibulk length")
+    if count <= 0:
+        return [], pos
+    parts: list[bytes] = []
+    for _ in range(count):
+        if pos >= len(buffer):
+            return None, 0
+        if buffer[pos : pos + 1] != b"$":
+            raise RespError("expected bulk string in command array")
+        length_line = read_line()
+        if length_line is None:
+            return None, 0
+        try:
+            length = int(length_line[1:])
+        except ValueError:
+            raise RespError("invalid bulk length")
+        if length == -1:
+            parts.append(b"")
+            continue
+        if len(buffer) < pos + length + 2:
+            return None, 0
+        parts.append(buffer[pos : pos + length])
+        if buffer[pos + length : pos + length + 2] != b"\r\n":
+            raise RespError("bulk string not terminated by CRLF")
+        pos += length + 2
+    return parts, pos

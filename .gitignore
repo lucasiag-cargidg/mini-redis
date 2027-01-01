@@ -7,3 +7,5 @@ build/
 .pytest_cache/
 *.aof
 *.rdb
+*.snapshot
+*.aof.tmp

@@ -1,0 +1,10 @@
+services:
+  mini-redis:
+    build: .
+    ports:
+      - "6379:6379"
+    volumes:
+      - mini-redis-data:/data
+    restart: unless-stopped
+volumes:
+  mini-redis-data:
