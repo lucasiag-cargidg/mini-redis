@@ -33,6 +33,19 @@ OK
 OK
 127.0.0.1:6379> TTL code
 (integer) 59
+127.0.0.1:6379> HSET user:1 name neo age 30
+(integer) 2
+127.0.0.1:6379> HGETALL user:1
+1) "name"
+2) "neo"
+3) "age"
+4) "30"
+127.0.0.1:6379> RPUSH queue task1 task2
+(integer) 2
+127.0.0.1:6379> LPOP queue
+"task1"
+127.0.0.1:6379> SADD post:1:likes alice bob alice
+(integer) 2
 ```
 
 ## Supported commands
@@ -46,6 +59,12 @@ OK
 | `EXPIRE key seconds`, `TTL key` | key expiration |
 | `INCR key`, `DECR key` | atomic counters |
 | `TYPE key`, `FLUSHALL`, `INFO` | introspection |
+| `HSET/HGET/HMGET/HGETALL/HDEL/HEXISTS/HLEN/HKEYS/HVALS/HINCRBY` | hash fields |
+| `LPUSH/RPUSH/LPOP/RPOP/LLEN/LRANGE/LINDEX` | list as queue/feed |
+| `SADD/SREM/SMEMBERS/SISMEMBER/SCARD/SINTER/SUNION` | set with dedupe & set ops |
+
+Every key holds exactly one type; using a command on the wrong type returns
+`WRONGTYPE`, and empty collections delete themselves — both matching Redis.
 
 Both RESP arrays (what real clients send) and inline commands
 (`PING\r\n`, for telnet) are accepted.
@@ -75,13 +94,14 @@ redis-cli ──TCP──▶ server.py ──▶ resp.py ──▶ store.py
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-20 tests cover RESP encoding/decoding, command semantics, expiration, and an
+34 tests cover RESP encoding/decoding, command semantics, expiration, the
+Hash/List/Set types with WRONGTYPE checks, and an
 end-to-end round trip over a real TCP socket.
 
 ## Roadmap
 
 - [x] RESP protocol + TCP server + string commands + TTL
-- [ ] Hash / List / Set data types (`HSET`, `LPUSH`, `SADD`, ...)
+- [x] Hash / List / Set data types (`HSET`, `LPUSH`, `SADD`, ...)
 - [ ] AOF persistence: append-only log + replay on startup
 - [ ] RDB-style snapshots
 - [ ] Pub/Sub
